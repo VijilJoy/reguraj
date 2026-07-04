@@ -139,6 +139,6 @@ uint8_t getVol(uint8_t vol) {
   
   // ensure it doesn't drop below 0 if atten > 99
   if (!is_mute && atten > 99) effV = 0; 
-  DEBUG_PRINTF("Eff Ch vol: %d\n",effV);
+  // DEBUG_PRINTF("Eff Ch vol: %d\n",effV);
   return effV;
 }

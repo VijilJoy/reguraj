@@ -16,6 +16,8 @@ void ui_task();
 void show_stb_mode();
 void show_name_editor();
 void show_gain_menu();
+void show_setup_selection_menu();
+void show_audio_module_menu();
 void display_home_menu();
 void display_value(char num);
 void print_big_num(char n,char x);

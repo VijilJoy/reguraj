@@ -32,18 +32,20 @@ void app_main() {
 	lcd.begin(16, 2);
 	lcd.clear();
 	delay(10);
-	Wire.begin();
+
 	eprom_load();
+
 	ui_init();
 	encoder_init();
-	
+
 	IR_RemoteInit();
 	jl_uart_init();
 	audio_task_init();
-
+#if DEBUG_MODE == 0
 	pinMode(PCM_PIN, INPUT);
 	pinMode(DBY_PIN, INPUT);
 	pinMode(DTS_PIN, INPUT);
+#endif
 
 
 	while (1) {

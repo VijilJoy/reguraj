@@ -5,6 +5,7 @@
 #include "jl_uart.h"
 
 void send_nec_raw(uint32_t cde) {
+    if (audio.audio_module == 0) return;
     uint8_t i;
 
     // Leader signal
@@ -43,6 +44,60 @@ void send_nec_raw(uint32_t cde) {
 void handleKeyAction(uint16_t key) {
 	DEBUG_PRINTF("IR Key: 0x%04X\n", key);
 	
+	if (current_menu == SETUP_SELECTION_MENU) {
+		if (key == CH_PLUS) {
+			setup_menu_index = (setup_menu_index + 1) % 3;
+			update_ui = 1;
+		} else if (key == CH_MINU) {
+			setup_menu_index = (setup_menu_index + 2) % 3;
+			update_ui = 1;
+		} else if (key == PLAY_PAUS) {
+			if (setup_menu_index == 0) {
+				current_menu = GAIN_MENU;
+				control_menu = GAIN;
+				display_msg.line1 = "Gain Setting";
+				display_msg.c1 = 1;
+			} else if (setup_menu_index == 1) {
+				current_menu = NAME_EDITOR_MENU;
+				name_cursor_pos = 0;
+				lcd_clr();
+				lcd_csr(2,0);
+				lcd_print("Name Editor");
+				delay(1000);
+			} else if (setup_menu_index == 2) {
+				current_menu = AUDIO_MODULE_MENU;
+			}
+			display_timer_enable = 0;
+			update_ui = 1;
+		} else if (key == DIS_P) {
+			current_menu = HOME_MENU;
+			clr_display = 1;
+			update_ui = 1;
+		}
+		return;
+	}
+
+	if (current_menu == AUDIO_MODULE_MENU) {
+		if (key == CH_PLUS || key == CH_MINU) {
+			audio.audio_module = (audio.audio_module == 0) ? 1 : 0;
+			update_ui = 1;
+		} else if (key == SAVE_R) {
+			if (audio.audio_module == 1 && (audio.input == BT_IN || audio.input == FM_IN)) {
+				audio.input = USB_IN;
+				update_audio = 1;
+				eprom_w(EP_INPUT, audio.input);
+			}
+			update_ep = EP_AUDIO_MOD;
+			current_menu = SETUP_SELECTION_MENU;
+			update_ui = 1;
+		} else if (key == DIS_P) {
+			audio.audio_module = eprom_r(EP_AUDIO_MOD);
+			current_menu = SETUP_SELECTION_MENU;
+			update_ui = 1;
+		}
+		return;
+	}
+
 	if (current_menu == NAME_EDITOR_MENU) {
 		static uint16_t last_t9_key = 0;
 		static uint8_t t9_press_count = 0;
@@ -131,7 +186,13 @@ void handleKeyAction(uint16_t key) {
 			update_ui = 1;
 		} else if (key == SAVE_R) {
 			eprom_save_name();
-			current_menu = HOME_MENU;
+			current_menu = SETUP_SELECTION_MENU;
+			lcd.noBlink();
+			update_ui = 1;
+			last_t9_key = 0;
+		} else if (key == DIS_P) {
+			eprom_load(); // Reload original name
+			current_menu = SETUP_SELECTION_MENU;
 			lcd.noBlink();
 			update_ui = 1;
 			last_t9_key = 0;
@@ -250,12 +311,14 @@ void handleKeyAction(uint16_t key) {
 			update_ep = EP_INPUT;
 			break;
 		case AUTO:
+			if (audio.audio_module == 1) break;
 			audio.input = BT_IN;
 			update_ui = 1;
 			update_audio = 1;
 			update_ep = EP_INPUT;
 			break;
 		case SD_FM:
+			if (audio.audio_module == 1) break;
 			audio.input = FM_IN;
 			update_ui = 1;
 			update_audio = 1;
@@ -304,38 +367,19 @@ void handleKeyAction(uint16_t key) {
 		case SEVEN: send_nec_raw(IR_EMIT_7); append_code('7'); break;
 		case EIGHT: send_nec_raw(IR_EMIT_8); append_code('8'); break;
 		case NINE: send_nec_raw(IR_EMIT_9); append_code('9'); break;
-		case RESET:
-			if (h_code[0] == '1' && h_code[1] == '2' && h_code[2] == '3' && h_code[3] == '4') {
-				display_msg.line1 = "Gain Setting";
-				display_msg.c1 = 1;
-				current_menu = GAIN_MENU;
-				control_menu = GAIN;
-				display_timer_enable = 0;
+		case DIS_P:
+			if (current_menu == GAIN_MENU) {
+				audio.gain = eprom_r(EP_GAIN);
+				current_menu = SETUP_SELECTION_MENU;
+				control_menu = MASTER;
 				update_ui = 1;
-			} else {
-				char c3 = h_code[(h_code_index + 3) % 4];
-				char c2 = h_code[(h_code_index + 2) % 4];
-				char c1 = h_code[(h_code_index + 1) % 4];
-				if (c1 == '1' && c2 == '5' && c3 == '6') {
-					lcd_clr();
-					lcd_csr(2,0);
-					lcd_print("Name Editor");
-					delay(1000);
-					
-					current_menu = NAME_EDITOR_MENU;
-					name_cursor_pos = 0;
-					display_timer_enable = 0;
-					update_ui = 1;
-				}
 			}
-			h_code[0] = 0;
-			h_code_index = 0;
 			break;
 		case SAVE_R:
 			if (control_menu == GAIN) {
 				display_msg.line1 = "Saving...";
 				update_ep = EP_GAIN;
-				current_menu = HOME_MENU;
+				current_menu = SETUP_SELECTION_MENU;
 				control_menu = MASTER;
 				update_ui = 1;
 			}
@@ -407,16 +451,25 @@ void ir_task(void) {
 
 			if (IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT) {
 				// Real NEC repeats happen every ~110ms. 
-				// If we haven't seen a signal for > 200ms, this is a fake/noise repeat.
-				if ((now - lastReceive) > 200) {
+				// Allow up to 600ms gap to prevent premature chain breaking during heavy processing.
+				if ((now - lastReceive) > 600) {
 					lastKey = 0;
 				} else if (lastKey != 0) {
 					lastReceive = now;
-					if ((now - pressStart) > 500) {
-						if ((now - lastAction) > 200) {
-							lastAction = now;
-							last_ui_interaction = millis();
-							handleKeyAction(lastKey);
+					if (lastKey == DIS_P) {
+						if (current_menu != SETUP_SELECTION_MENU && current_menu != AUDIO_MODULE_MENU && current_menu != GAIN_MENU && current_menu != NAME_EDITOR_MENU && (now - pressStart) > 2000) {
+							current_menu = SETUP_SELECTION_MENU;
+							setup_menu_index = 0;
+							update_ui = 1;
+							lastKey = 0;
+						}
+					} else {
+						if ((now - pressStart) > 400) {
+							if ((now - lastAction) > 150) {
+								lastAction = now;
+								last_ui_interaction = millis();
+								handleKeyAction(lastKey);
+							}
 						}
 					}
 				}

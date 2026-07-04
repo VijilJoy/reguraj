@@ -26,6 +26,8 @@ enum Menu{
 	STANDBY_MENU,
 	MUTE_MENU,
 	NAME_EDITOR_MENU,
+	SETUP_SELECTION_MENU,
+	AUDIO_MODULE_MENU,
 	MENU_MAX
 };
 
@@ -66,6 +68,7 @@ enum EP_SUB_ADRESS{
 		EP_GAIN,
 		EP_TEST,
 		EP_PROLOGIC,
+		EP_AUDIO_MOD,
 		EP_MAX
 };
 
@@ -74,6 +77,8 @@ extern bool update_ui;
 extern bool display_timer_enable;
 extern bool clr_display;
 extern uint32_t last_ui_interaction;
+
+extern uint8_t setup_menu_index;
 
 struct Dispaly_msg{
 	const char *line1;
@@ -92,6 +97,7 @@ struct Aduio{
 	uint8_t input;
 	uint8_t gain;
 	uint8_t prologic_mode;
+	uint8_t audio_module;
 };
 extern struct Aduio audio;
 

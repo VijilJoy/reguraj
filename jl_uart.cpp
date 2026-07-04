@@ -24,6 +24,7 @@ void jl_uart_init() {
 }
 
 void jl_send_cmd(const char* cmd) {
+    if (audio.audio_module == 1) return;
     // Wait at least 50ms since the last command
     while (millis() - last_cmd_time < 50) {
         delay(1);
@@ -34,6 +35,11 @@ void jl_send_cmd(const char* cmd) {
 }
 
 void jl_uart_task() {
+    if (audio.audio_module == 1) {
+        while (jl_serial.available()) jl_serial.read();
+        return;
+    }
+    
     static char buf[128];
     static uint8_t idx = 0;
 

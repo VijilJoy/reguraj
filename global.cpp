@@ -10,6 +10,7 @@ bool update_ui = 1;
 bool display_timer_enable = 0;
 bool clr_display = 1;
 
+uint8_t setup_menu_index = 0;
 struct Dispaly_msg display_msg={"","",0};
 
 uint8_t update_ep = 0;
