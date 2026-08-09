@@ -76,9 +76,9 @@ void ui_task() {
 			bt_blink_state = !bt_blink_state;
 			lcd_csr(0, 0);
 			if (bt_blink_state) {
-				lcd_print("<BLE:IN>");
+				lcd_print("BLUETOOTH");
 			} else {
-				lcd_print("        ");
+				lcd_print("         ");
 			}
 		}
 	} else if (audio.input == BT_IN && jl_bt_connected && !bt_blink_state) {
@@ -94,6 +94,21 @@ void ui_task() {
 				update_ui = 1;
 			} else if (millis() - last_ui_interaction <= 2000) {
 				reverted_to_format = false;
+			}
+			
+			static uint32_t scroll_update_timer = 0;
+			if (millis() - last_ui_interaction > 2000) {
+				if (audio.input == USB_IN) {
+					if ((strlen(jl_song_name) + (strlen(jl_song_ext) > 0 ? strlen(jl_song_ext) + 1 : 0)) > 9 && millis() - scroll_update_timer >= 500) {
+						scroll_update_timer = millis();
+						update_ui = 1;
+					}
+				} else if (audio.input == BT_IN && jl_bt_connected) {
+					if (strlen(jl_bt_device_name) > 9 && millis() - scroll_update_timer >= 500) {
+						scroll_update_timer = millis();
+						update_ui = 1;
+					}
+				}
 			}
 		}
 	}
@@ -207,7 +222,7 @@ void show_name_editor() {
 }
 
 void show_gain_menu() {
-	char str[8] = "GAIN: ";
+	char str[9] = "GAIN:  ";
 	lcd_csr(0, 0);
 	str[6] = audio.gain / 10 + 48;
 	str[7] = audio.gain % 10 + 48;
@@ -262,18 +277,21 @@ void display_home_menu() {
 		for (int i = strlen(jl_song_name); i < 16; i++) lcd_print(" ");
 
 		lcd_csr(0, 1);
+		int ext_len = strlen(jl_song_ext);
+		int spaces = (16 - ext_len) / 2;
+		for (int i = 0; i < spaces; i++) lcd_print(" ");
 		lcd_print(jl_song_ext);
-		for (int i = strlen(jl_song_ext); i < 16; i++) lcd_print(" ");
+		for (int i = spaces + ext_len; i < 16; i++) lcd_print(" ");
 		return;
 	}
 
-	const char* input_text = "<USB:IN>";
-	const char* control_text = "<MASTER>";
+	const char* input_text = "USB DRIVE";
+	const char* control_text = "<MASTER> ";
 	char value = audio.volume[MASTER];
 
 	switch (audio.input) {
-		case BT_IN: input_text = bt_blink_state ? "<BLE:IN>" : "        "; break;
-		case FM_IN: input_text = "< FM:IN>"; break;
+		case BT_IN: input_text = bt_blink_state ? "BLUETOOTH" : "         "; break;
+		case FM_IN: input_text = "FM RADIO"; break;
 		case AUX_IN: input_text = "<AUX:IN>"; break;
 		case IN_5_1: input_text = "<5.1:IN>"; break;
 		case ARC_IN: input_text = "<ARC:IN>"; break;
@@ -295,6 +313,96 @@ void display_home_menu() {
 					static char fm_buf[16];
 					snprintf(fm_buf, sizeof(fm_buf), "<%5s >", jl_fm_freq);
 					control_text = fm_buf;
+				} else if (audio.input == USB_IN) {
+					static char usb_buf[10];
+					static char full_song_name[32] = "";
+					static char last_song_name[17] = "";
+					static int scroll_pos = 0;
+					static uint32_t last_scroll = 0;
+					
+					if (strncmp(last_song_name, jl_song_name, 16) != 0) {
+						strncpy(last_song_name, jl_song_name, 16);
+						if (strlen(jl_song_name) > 0) {
+							if (strlen(jl_song_ext) > 0) {
+								snprintf(full_song_name, sizeof(full_song_name), "%s.%s", jl_song_name, jl_song_ext);
+							} else {
+								snprintf(full_song_name, sizeof(full_song_name), "%s", jl_song_name);
+							}
+						} else {
+							full_song_name[0] = '\0';
+						}
+						scroll_pos = 0;
+						last_scroll = millis();
+					}
+					
+					int len = strlen(full_song_name);
+					if (len == 0) {
+						control_text = "         ";
+					} else if (len <= 9) {
+						snprintf(usb_buf, sizeof(usb_buf), "%-9s", full_song_name);
+						control_text = usb_buf;
+					} else {
+						int total_scroll_len = len + 4;
+						if (millis() - last_scroll >= 500) {
+							last_scroll = millis();
+							scroll_pos++;
+							if (scroll_pos >= total_scroll_len) {
+								scroll_pos = 0;
+							}
+						}
+						
+						for (int i = 0; i < 9; i++) {
+							int char_idx = (scroll_pos + i) % total_scroll_len;
+							if (char_idx < len) {
+								usb_buf[i] = full_song_name[char_idx];
+							} else {
+								usb_buf[i] = ' ';
+							}
+						}
+						usb_buf[9] = '\0';
+						control_text = usb_buf;
+					}
+				} else if (audio.input == BT_IN) {
+					static char bt_buf[10];
+					static int scroll_pos = 0;
+					static uint32_t last_scroll = 0;
+					static char last_bt_name[32] = "";
+					
+					if (jl_bt_connected && strlen(jl_bt_device_name) > 0) {
+						if (strncmp(last_bt_name, jl_bt_device_name, 31) != 0) {
+							strncpy(last_bt_name, jl_bt_device_name, 31);
+							scroll_pos = 0;
+							last_scroll = millis();
+						}
+						
+						int len = strlen(jl_bt_device_name);
+						if (len <= 9) {
+							snprintf(bt_buf, sizeof(bt_buf), "%-9s", jl_bt_device_name);
+							control_text = bt_buf;
+						} else {
+							int total_scroll_len = len + 4;
+							if (millis() - last_scroll >= 500) {
+								last_scroll = millis();
+								scroll_pos++;
+								if (scroll_pos >= total_scroll_len) {
+									scroll_pos = 0;
+								}
+							}
+							
+							for (int i = 0; i < 9; i++) {
+								int char_idx = (scroll_pos + i) % total_scroll_len;
+								if (char_idx < len) {
+									bt_buf[i] = jl_bt_device_name[char_idx];
+								} else {
+									bt_buf[i] = ' ';
+								}
+							}
+							bt_buf[9] = '\0';
+							control_text = bt_buf;
+						}
+					} else {
+						control_text = "<MASTER> ";
+					}
 				}
 			}
 			break;
@@ -333,8 +441,8 @@ void display_home_menu() {
 }
 
 void display_value(char num) {
-	print_big_num(num / 10, 9);
-	print_big_num(num % 10, 12);
+	print_big_num(num / 10, 10);
+	print_big_num(num % 10, 13);
 }
 
 void print_big_num(char n, char x) {

@@ -29,6 +29,8 @@ void app_main() {
 
 	// i2c_init();
 
+	Wire.begin();
+
 	lcd.begin(16, 2);
 	lcd.clear();
 	delay(10);

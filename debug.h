@@ -1,7 +1,7 @@
 #include "HardwareSerial.h"
 #ifndef DEBUG_H
 #define DEBUG_H
-#define DEBUG_MODE 1
+#define DEBUG_MODE 0
 #if DEBUG_MODE
 extern HardwareSerial debug;
 #define DEBUG_INIT() debug.begin(115200)

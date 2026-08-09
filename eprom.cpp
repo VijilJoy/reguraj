@@ -21,7 +21,7 @@ char eprom_r(char add) {
 	Wire.write(add);
 	uint8_t error = Wire.endTransmission();
 
-	if (error) return 0xff;
+	// if (error) return 0xff;
 
 	Wire.requestFrom((uint8_t)DEV_ADD, (uint8_t)1);
 	if (Wire.available()) {
